@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sky Jump Adventure - Vanilla JS</title>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Quicksand:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background-color: #F0F9FF;
+            font-family: 'Quicksand', sans-serif;
+            overflow: hidden;
+        }
+
+        #game-container {
+            position: relative;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.15);
+            border-radius: 20px;
+            overflow: hidden;
+            border: 8px solid #BAE6FD;
+        }
+
+        canvas {
+            display: block;
+            background-color: #70c5ce;
+            cursor: pointer;
+        }
+
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.4);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+            color: white;
+            text-align: center;
+            transition: opacity 0.3s;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        h1 {
+            font-family: 'Fredoka One', cursive;
+            font-size: 3rem;
+            margin-bottom: 1rem;
+            text-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+
+        .btn {
+            background-color: #FFD700;
+            color: #5D4037;
+            border: 4px solid #5D4037;
+            border-bottom: 8px solid #5D4037;
+            padding: 15px 40px;
+            font-size: 1.5rem;
+            font-family: 'Fredoka One', cursive;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: transform 0.1s, border-bottom-width 0.1s;
+        }
+
+        .btn:active {
+            transform: translateY(4px);
+            border-bottom-width: 4px;
+        }
+
+        .score-card {
+            background: white;
+            padding: 20px;
+            border-radius: 15px;
+            border: 4px solid #FACC15;
+            color: #475569;
+            margin-bottom: 20px;
+        }
+
+        .score-val {
+            font-size: 3rem;
+            display: block;
+            color: #0EA5E9;
+            font-family: 'Fredoka One', cursive;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <canvas id="gameCanvas" width="400" height="600"></canvas>
+
+        <!-- Pantalla de Inicio -->
+        <div id="startScreen" class="overlay">
+            <h1>SKY JUMP</h1>
+            <button class="btn" id="startBtn">¡EMPEZAR!</button>
+            <p style="margin-top: 20px; font-weight: 600;">USA ESPACIO O HAZ CLIC</p>
+        </div>
+
+        <!-- Pantalla de Game Over -->
+        <div id="gameOverScreen" class="overlay hidden">
+            <h1>¡GAME OVER!</h1>
+            <div class="score-card">
+                <span style="font-weight: bold; text-transform: uppercase; font-size: 0.8rem;">Puntuación</span>
+                <span id="finalScore" class="score-val">0</span>
+            </div>
+            <button class="btn" id="restartBtn">REINTENTAR</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const startScreen = document.getElementById('startScreen');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const finalScoreText = document.getElementById('finalScore');
+        const startBtn = document.getElementById('startBtn');
+        const restartBtn = document.getElementById('restartBtn');
+
+        // Configuración
+        const GRAVITY = 0.4;
+        const JUMP = -8;
+        const PIPE_SPEED = 2.5;
+        const PIPE_GAP = 160;
+        const PIPE_WIDTH = 60;
+        const PIPE_FREQUENCY = 100; // frames
+
+        // Estado del juego
+        let bird = { x: 50, y: 300, w: 32, h: 24, velocity: 0 };
+        let pipes = [];
+        let score = 0;
+        let frameCount = 0;
+        let gameRunning = false;
+
+        function resetGame() {
+            bird.y = 300;
+            bird.velocity = 0;
+            pipes = [];
+            score = 0;
+            frameCount = 0;
+        }
+
+        function spawnPipe() {
+            const minHeight = 50;
+            const maxHeight = canvas.height - PIPE_GAP - minHeight;
+            const topHeight = Math.floor(Math.random() * (maxHeight - minHeight)) + minHeight;
+            pipes.push({
+                x: canvas.width,
+                top: topHeight,
+                passed: false
+            });
+        }
+
+        function update() {
+            if (!gameRunning) return;
+
+            // Física
+            bird.velocity += GRAVITY;
+            bird.y += bird.velocity;
+
+            // Choque con suelo o techo
+            if (bird.y + bird.h > canvas.height || bird.y < 0) {
+                endGame();
+            }
+
+            // Gestión de tubos
+            if (frameCount % PIPE_FREQUENCY === 0) spawnPipe();
+
+            for (let i = pipes.length - 1; i >= 0; i--) {
+                let p = pipes[i];
+                p.x -= PIPE_SPEED;
+
+                // Colisiones rectangulares
+                if (
+                    bird.x + bird.w > p.x && 
+                    bird.x < p.x + PIPE_WIDTH && 
+                    (bird.y < p.top || bird.y + bird.h > p.top + PIPE_GAP)
+                ) {
+                    endGame();
+                }
+
+                // Sumar puntuación
+                if (!p.passed && p.x + PIPE_WIDTH < bird.x) {
+                    p.passed = true;
+                    score++;
+                }
+
+                // Limpiar tubos fuera de pantalla
+                if (p.x + PIPE_WIDTH < 0) pipes.splice(i, 1);
+            }
+
+            frameCount++;
+        }
+
+        function draw() {
+            // Fondo
+            ctx.fillStyle = '#70c5ce';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Dibujar Tubos
+            pipes.forEach(p => {
+                ctx.fillStyle = '#2ecc71';
+                ctx.strokeStyle = '#27ae60';
+                ctx.lineWidth = 3;
+                
+                // Tubo superior
+                ctx.fillRect(p.x, 0, PIPE_WIDTH, p.top);
+                ctx.strokeRect(p.x, 0, PIPE_WIDTH, p.top);
+
+                // Tubo inferior
+                ctx.fillRect(p.x, p.top + PIPE_GAP, PIPE_WIDTH, canvas.height - (p.top + PIPE_GAP));
+                ctx.strokeRect(p.x, p.top + PIPE_GAP, PIPE_WIDTH, canvas.height - (p.top + PIPE_GAP));
+            });
+
+            // Dibujar Pájaro (Estilo vibrante)
+            ctx.fillStyle = '#FFD700'; // Amarillo oro
+            ctx.strokeStyle = '#5D4037'; // Marrón
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.roundRect(bird.x, bird.y, bird.w, bird.h, 8);
+            ctx.fill();
+            ctx.stroke();
+
+            // Ojo
+            ctx.fillStyle = 'white';
+            ctx.beginPath();
+            ctx.arc(bird.x + bird.w - 8, bird.y + 8, 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = 'black';
+            ctx.beginPath();
+            ctx.arc(bird.x + bird.w - 7, bird.y + 8, 2, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Puntuación en pantalla
+            if (gameRunning) {
+                ctx.fillStyle = 'white';
+                ctx.font = '64px "Fredoka One"';
+                ctx.textAlign = 'center';
+                ctx.shadowColor = 'rgba(0,0,0,0.2)';
+                ctx.shadowBlur = 5;
+                ctx.fillText(score, canvas.width / 2, 100);
+                ctx.shadowBlur = 0;
+            }
+
+            if (gameRunning) requestAnimationFrame(() => { update(); draw(); });
+        }
+
+        function startGame() {
+            resetGame();
+            gameRunning = true;
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            draw();
+        }
+
+        function endGame() {
+            gameRunning = false;
+            finalScoreText.innerText = score;
+            gameOverScreen.classList.remove('hidden');
+        }
+
+        function jump() {
+            if (gameRunning) bird.velocity = JUMP;
+        }
+
+        // Eventos
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                jump();
+            }
+        });
+        canvas.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            jump();
+        });
+
+        startBtn.addEventListener('click', startGame);
+        restartBtn.addEventListener('click', startGame);
+
+        // Dibujo inicial (pájaro flotando)
+        draw();
+    </script>
+</body>
+</html>
